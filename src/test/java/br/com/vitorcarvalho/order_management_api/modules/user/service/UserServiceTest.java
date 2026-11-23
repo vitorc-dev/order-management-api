@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,8 +16,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import br.com.vitorcarvalho.order_management_api.modules.exceptions.EmailAlreadyExistsException;
+import br.com.vitorcarvalho.order_management_api.modules.exceptions.InvalidCredentialException;
+import br.com.vitorcarvalho.order_management_api.modules.exceptions.UserNotFoundException;
 import br.com.vitorcarvalho.order_management_api.modules.user.UserEntity;
 import br.com.vitorcarvalho.order_management_api.modules.user.dto.CreateUserRequest;
+import br.com.vitorcarvalho.order_management_api.modules.user.dto.DeleteUserRequest;
 import br.com.vitorcarvalho.order_management_api.modules.user.dto.UserResponse;
 import br.com.vitorcarvalho.order_management_api.modules.user.mappers.UserMapper;
 import br.com.vitorcarvalho.order_management_api.modules.user.repositories.UserRepository;
@@ -74,5 +78,53 @@ public class UserServiceTest {
         verify(passwordEncoder).encode(dto.getPassword());
         verify(userRepository).save(user);
         verify(userMapper).toResponse(savedUser);
+    }
+
+    //Delete
+    @Test
+    void shouldThrowWhenDeletingNonExistingUser(){
+        DeleteUserRequest request = new DeleteUserRequest();
+        UUID id = UUID.randomUUID();
+
+        when(userRepository.findById(id)).thenReturn(Optional.empty());
+
+        assertThrows(UserNotFoundException.class, () -> userService.delete(id, request));
+        verify(passwordEncoder, never()).matches(any(), any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldDeleteUser(){
+        UUID id = UUID.randomUUID();
+        UserEntity user = new UserEntity();
+        DeleteUserRequest request = new DeleteUserRequest();
+        user.setPassword("senhaCriptografada");
+        request.setPassword("senha");
+
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(request.getPassword(), user.getPassword())).thenReturn(true);
+
+        userService.delete(id, request);
+
+        assertFalse(user.isActive());
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    void shouldThrowWhenPasswordIsIncorrect(){
+        UUID id = UUID.randomUUID();
+        UserEntity user = new UserEntity();
+        DeleteUserRequest request = new DeleteUserRequest();
+        user.setPassword("senhaCriptografada");
+        request.setPassword("senhaIncorreta");
+
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(request.getPassword(), user.getPassword())).thenReturn(false);
+
+        assertThrows(InvalidCredentialException.class, () -> userService.delete(id, request));
+        assertTrue(user.isActive());
+        verify(userRepository).findById(id);
+        verify(passwordEncoder).matches(request.getPassword(), user.getPassword());
+        verify(userRepository, never()).save(any());
     }
 }
