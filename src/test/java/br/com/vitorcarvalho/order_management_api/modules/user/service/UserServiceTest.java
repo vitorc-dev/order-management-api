@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -126,5 +127,78 @@ public class UserServiceTest {
         verify(userRepository).findById(id);
         verify(passwordEncoder).matches(request.getPassword(), user.getPassword());
         verify(userRepository, never()).save(any());
+    }
+
+    //findByFilter
+    @Test
+    void shouldFilterByActiveWhenOnlyActiveIsProvided(){
+        UserEntity active = new UserEntity();
+        UserEntity inactive = new UserEntity();
+        active.setActive(true);
+        inactive.setActive(false);
+
+        when(userRepository.findAll()).thenReturn(List.<UserEntity>of(active, inactive));
+        
+        List<UserResponse> result = userService.findByFilter(null, true);
+
+        assertEquals(1, result.size());
+        verify(userMapper).toResponse(active);
+        verify(userMapper, never()).toResponse(inactive);
+    }
+
+    @Test
+    void shouldFilterByNameWhenOnlyNameIsProvided(){
+        UserEntity user = new UserEntity();
+        UserResponse response = new UserResponse();
+        user.setName("Vitor");
+
+        when(userRepository.findByNameContainingIgnoreCase("vitor")).thenReturn(List.<UserEntity>of(user));
+        when(userMapper.toResponse(user)).thenReturn(response);
+
+        List<UserResponse> result = userService.findByFilter("vitor", null);
+
+        assertEquals(1, result.size());
+        assertEquals(response, result.getFirst());
+        verify(userMapper).toResponse(user);
+        verify(userRepository, never()).findAll();
+    }
+
+    @Test
+    void shouldFilterWhenNameAndActiveAreProvided(){
+        UserEntity active = new UserEntity();
+        UserEntity inactive = new UserEntity();
+        active.setName("User");
+        active.setActive(true);
+        inactive.setName("User");
+        inactive.setActive(false);
+
+        when(userRepository.findByNameContainingIgnoreCase("user")).thenReturn(List.<UserEntity>of(active, inactive));
+
+        List<UserResponse> result = userService.findByFilter("user", true);
+
+        assertEquals(1, result.size());
+        verify(userMapper).toResponse(active);
+        verify(userRepository, never()).findAll();
+        verify(userMapper, never()).toResponse(inactive);
+    }
+
+    @Test
+    void shouldReturnAllUsersWhenNoFilterIsProvided(){
+        UserEntity active = new UserEntity();
+        UserEntity inactive = new UserEntity();
+        active.setName("User");
+        active.setActive(true);
+        inactive.setName("User");
+        inactive.setActive(false);
+
+        when(userRepository.findAll()).thenReturn(List.<UserEntity>of(active, inactive));
+
+        List<UserResponse> result = userService.findByFilter(null, null);
+
+        assertEquals(2, result.size());
+        verify(userRepository).findAll();
+        verify(userMapper).toResponse(active);
+        verify(userMapper).toResponse(inactive);
+        verify(userRepository, never()).findByNameContainingIgnoreCase(any());
     }
 }
