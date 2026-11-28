@@ -201,4 +201,21 @@ public class UserServiceTest {
         verify(userMapper).toResponse(inactive);
         verify(userRepository, never()).findByNameContainingIgnoreCase(any());
     }
+
+    //findAll
+    @Test
+    void shouldFindAll(){
+        UserEntity user = new UserEntity();
+        UserResponse response = new UserResponse();
+        
+        when(userRepository.findAll()).thenReturn(List.<UserEntity>of(user));
+        when(userMapper.toResponse(user)).thenReturn(response);
+
+        List<UserResponse> result = userService.findAll();
+
+        assertEquals(response, result.getFirst());
+        assertEquals(1, result.size());
+        verify(userRepository).findAll();
+        verify(userMapper).toResponse(user);
+    }
 }
