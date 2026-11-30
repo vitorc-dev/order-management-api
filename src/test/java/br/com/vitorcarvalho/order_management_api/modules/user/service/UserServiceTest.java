@@ -22,6 +22,7 @@ import br.com.vitorcarvalho.order_management_api.modules.exceptions.UserNotFound
 import br.com.vitorcarvalho.order_management_api.modules.user.UserEntity;
 import br.com.vitorcarvalho.order_management_api.modules.user.dto.CreateUserRequest;
 import br.com.vitorcarvalho.order_management_api.modules.user.dto.DeleteUserRequest;
+import br.com.vitorcarvalho.order_management_api.modules.user.dto.PatchUserRequest;
 import br.com.vitorcarvalho.order_management_api.modules.user.dto.UserResponse;
 import br.com.vitorcarvalho.order_management_api.modules.user.mappers.UserMapper;
 import br.com.vitorcarvalho.order_management_api.modules.user.repositories.UserRepository;
@@ -217,5 +218,133 @@ public class UserServiceTest {
         assertEquals(1, result.size());
         verify(userRepository).findAll();
         verify(userMapper).toResponse(user);
+    }
+
+    //patch
+    @Test
+    void shouldThrowWhenUserDoesNotExist(){
+        UUID id = UUID.randomUUID();
+        PatchUserRequest request = new PatchUserRequest();
+
+        when(userRepository.findById(id)).thenReturn(Optional.empty());
+
+        assertThrows(UserNotFoundException.class, () -> userService.patch(id, request));
+        verify(userMapper, never()).patchUserFromDTO(any(), any());
+        verify(userMapper, never()).toResponse(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowWhenUserIsInactive(){
+        UUID id = UUID.randomUUID();
+        UserEntity user = new UserEntity();
+        PatchUserRequest request = new PatchUserRequest();
+        user.setActive(false);
+
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+
+        assertThrows(UserNotFoundException.class, () -> userService.patch(id, request));
+        verify(userMapper, never()).patchUserFromDTO(any(), any());
+        verify(userMapper, never()).toResponse(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowWhenEmailBelongsToAnotherUser(){
+        UUID id = UUID.randomUUID();
+        PatchUserRequest request = new PatchUserRequest();
+        UserEntity user = new UserEntity();
+
+        user.setEmail("user@email.com");
+        request.setEmail("vitor@email.com");
+        user.setActive(true);
+        
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        when(userRepository.existsByEmail("vitor@email.com")).thenReturn(true);
+
+        assertThrows(EmailAlreadyExistsException.class, () -> userService.patch(id, request));
+        verify(userRepository).findById(id);
+        verify(userRepository).existsByEmail("vitor@email.com");
+        verify(passwordEncoder, never()).encode(any());
+        verify(userMapper, never()).patchUserFromDTO(any(), any());
+        verify(userMapper, never()).toResponse(any());
+        verify(userRepository, never()).save(any());
+        assertEquals("user@email.com", user.getEmail());
+    }
+
+    @Test
+    void shouldEncodePasswordWhenPasswordIsProvided(){
+        UUID id = UUID.randomUUID();
+        PatchUserRequest request = new PatchUserRequest();
+        UserResponse response = new UserResponse();
+        UserEntity user = new UserEntity();
+        UserEntity patchedUser = new UserEntity();
+        request.setPassword("senhaNova");
+
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        when(passwordEncoder.encode("senhaNova")).thenReturn("hashNovo");
+        when(userRepository.save(user)).thenReturn(patchedUser);
+        when(userMapper.toResponse(patchedUser)).thenReturn(response);
+
+        UserResponse result = userService.patch(id, request);
+
+        assertEquals("hashNovo", user.getPassword());
+        assertEquals(response, result);
+        verify(userRepository).findById(id);
+        verify(passwordEncoder).encode("senhaNova");
+        verify(userRepository).save(user);
+        verify(userMapper).toResponse(patchedUser);
+        verify(userMapper).patchUserFromDTO(request, user);
+    }
+
+    @Test
+    void shouldNotEncodePasswordWhenPasswordIsNull(){
+        UUID id = UUID.randomUUID();
+        PatchUserRequest request = new PatchUserRequest();
+        UserResponse response = new UserResponse();
+        UserEntity user = new UserEntity();
+        UserEntity patchedUser = new UserEntity();
+        
+        user.setPassword("hashAntigo");
+
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(patchedUser);
+        when(userMapper.toResponse(patchedUser)).thenReturn(response);
+
+        UserResponse result = userService.patch(id, request);
+
+        assertEquals("hashAntigo", user.getPassword());
+        assertEquals(response, result);
+        verify(userRepository).findById(id);
+        verify(passwordEncoder, never()).encode(any());
+        verify(userRepository).save(user);
+        verify(userMapper).toResponse(patchedUser);
+        verify(userMapper).patchUserFromDTO(request, user);
+    }
+
+    @Test
+    void shouldNotThrowWhenSameEmailIsProvided(){
+        UUID id = UUID.randomUUID();
+        PatchUserRequest request = new PatchUserRequest();
+        UserResponse response = new UserResponse();
+        UserEntity user = new UserEntity();
+        UserEntity patchedUser = new UserEntity();
+
+        user.setEmail("user@email.com");
+        request.setEmail("user@email.com");
+
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(patchedUser);
+        when(userMapper.toResponse(patchedUser)).thenReturn(response);
+
+        UserResponse result = assertDoesNotThrow(() -> userService.patch(id, request));
+
+        assertEquals("user@email.com", user.getEmail());
+        assertEquals(response, result);
+        verify(userRepository).findById(id);
+        verify(userRepository, never()).existsByEmail(any());
+        verify(userRepository).save(user);
+        verify(userMapper).toResponse(patchedUser);
+        verify(userMapper).patchUserFromDTO(request, user);
     }
 }
